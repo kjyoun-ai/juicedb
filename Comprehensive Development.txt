@@ -1,0 +1,230 @@
+JuiceReviews – Comprehensive Development Plan (v2)
+
+Goal: Launch a vendor‑neutral, user‑generated e‑juice review platform for the U.S. market that feels like the “IMDb of e‑liquids.” This plan covers product scope, architecture, scraping strategy, UI/design, security/compliance, moderation, delivery, and a 90‑day execution roadmap with KPIs.
+
+⸻
+
+1) Product Vision & Strategy
+
+Problem: Vapers lack a centralized, unbiased database for flavor‑level reviews. Existing options are fragmented (forums, Reddit, blogs) and unstructured.
+
+Solution: A searchable catalog of brands/flavors with community ratings, structured metadata (PG/VG, nic types/strengths, tags), and high‑signal ranking (Wilson score). Phase 2 adds neutral price comparison.
+
+Target Users: U.S. adult vapers (21+), especially those who try new flavors regularly and post opinions online.
+
+Positioning: Independent, not a retailer, transparent UGC guidelines, vendor‑neutral rankings.
+
+Top Jobs‑to‑be‑Done:
+	•	“Help me quickly find the best strawberry custard in 70/30 at 6 mg.”
+	•	“Tell me if this brand/line is worth buying, based on real user feedback.”
+	•	“Let me contribute my review and get recognition.”
+
+Non‑Goals (v1): Selling products, long‑form editorial reviews, DIY concentrate database, social DMs.
+
+Guardrails: Age‑gated 21+, anti‑shill protections, clear FTC disclosures (if/when price comparison/affiliates arrive).
+
+⸻
+
+2) Success Metrics (OKRs)
+
+Objective A: Launch a credible MVP
+	•	K1: ≥150 juices in catalog by launch, ≥30 brands.
+	•	K2: ≥100 published user reviews in first 30 days post‑launch.
+	•	K3: ≤1% spam rate (removed by mods) in first 30 days.
+
+Objective B: Build retention & trust
+	•	K4: ≥30% of reviewers return to post a 2nd review within 14 days.
+	•	K5: Average review helpfulness score ≥0.6 (helpful / total votes).
+	•	K6: NPS ≥ 40 among early adopters (survey).
+
+Objective C: Prepare for Phase 2 (price compare)
+	•	K7: Data model and service boundary defined; pilot scrape for ≥10 brands; FTC disclosure copy ready.
+
+⸻
+
+3A. Data Sourcing & Scraping (Retailers)
+
+Goal: Populate brand/juice catalog and enable Phase‑2 price comparison without relying on retailers; stay compliant and resilient.
+
+Targets (Initial 8–12 US‑accessible sites)
+	•	Catalog + reviews (MVP seeding): Element Vape, Giant Vapes, Direct Vapor, EightVape, VaporDNA, Electric Tobacconist (US), MyVpro, Mi-Pod.
+	•	Price pulls (Phase 2): Same list + 2–3 niche boutiques per flavor category (dessert/fruit/menthol/tobacco).
+
+Data Fields
+	•	Brand name, Juice/line name, Variant (nic strength), Size (ml), PG/VG, nic type (freebase/salt), flavor descriptors, SKU/URL, price, availability, last seen.
+
+Architecture
+	•	Scraper service (separate worker) using Playwright/Cheerio with a site adapter per retailer (strategy pattern).
+	•	Queue & schedule: Nightly crawl + staggered intervals (24–72h; randomized); exponential backoff; per‑host rate limits.
+	•	Storage: Vendor, PriceListing, and RawIngest tables; normalized dedupe into Brand/Juice with fuzzy matching (Levenshtein/trigrams).
+	•	Robots/Legal: Respect robots.txt; identify as JuiceReviews bot via UA; no login/gate bypass; cache HTML; cease on blocklist.
+	•	Change detection: Only write deltas (price/stock changes) to reduce churn; keep 30–60d history for trend charts.
+	•	Quality: Schema validators; heuristic matching (brand aliases), manual review queue for low‑confidence matches.
+
+Anti‑Duplication & Canonicalization
+	•	Brand alias table (e.g., “Barista Brew Co.” vs “Barista Brew”).
+	•	Juice canonical key: (brand_id, normalized_juice_name); strip size/strength tokens.
+	•	Human‑in‑the‑loop merge tool in Admin to resolve conflicts.
+
+Monitoring & Alerts
+	•	Per‑site success rate, time/URL errors, content drift detector (DOM selectors diff), alert on >20% failure/day.
+
+Compliance & FTC (when/if affiliates added)
+	•	Clear disclosure badges on pages with outbound shop links.
+	•	No pay‑to‑rank; price tables sorted by total price (incl. shipping if available).
+
+Roadmap tie‑in
+	•	Week 3–4: Catalog‑only seeding adapter for 3–4 sites.
+	•	Weeks 9–12: Price pulls + in‑stock; roll into UI tables with disclosure copy.
+
+⸻
+
+3B. Phase 2 Features
+	•	Vendor + PriceListing models; neutral multi‑retailer links; in‑stock/price.
+	•	Scraper service extended with monitoring & caching.
+	•	Reviewer reputation tiers; badges/leaderboards; gamified missions.
+	•	Collections (“My Favs”, “To Try”); follow reviewers; email digests.
+	•	SEO content pages (top flavors by tag/location), sitemap, schema.org structured data.
+
+⸻
+
+4. Tech Stack
+	•	Frontend: Next.js 14 (App Router) + React, Tailwind + shadcn.
+	•	Backend: Node.js (API routes in Next.js).
+	•	Database: Postgres (Prisma ORM).
+	•	Auth: NextAuth (credentials provider).
+	•	Hosting: Vercel (frontend), Neon/Supabase/RDS (Postgres).
+	•	CI/CD: GitHub Actions for lint/test/deploy.
+	•	Infra: Docker for local dev, Redis (later for caching + rate limits).
+	•	Scraping Worker: Separate Node service (Playwright/Cheerio), scheduled via GitHub Actions cron or Cloudflare Workers CRON; publishes to API or writes directly to DB via service account.
+
+⸻
+
+5) Data Model (summary)
+	•	User, Brand, Juice, FlavorTag, JuiceFlavorTag, Review, ReviewVote, ReviewReport, JuiceStats.
+	•	Phase 2 adds Vendor, PriceListing.
+	•	Constraints: unique(brand,name), one review per user per juice, rating 1..10.
+
+⸻
+
+6. Development Phases
+
+Phase 0: Planning (Week 1)
+	•	Finalize requirements.
+	•	Create ERD + wireframes.
+	•	Set up GitHub repo, CI/CD pipeline.
+	•	Design track: Choose design system (shadcn/ui + Tailwind tokens); draft brand palette/typography; low‑fi wireframes for Home, Juice detail, Submit review.
+
+Phase 1: MVP Backend (Week 2)
+	•	Scaffold Next.js + Prisma project.
+	•	Implement DB schema + migrations.
+	•	Build API routes: auth, brands, juices, reviews, votes.
+	•	Add validations (Zod).
+	•	Scraping prep: Define retailer adapters interface; create canonicalization rules & brand alias table.
+
+Phase 2: MVP Frontend (Week 3)
+	•	Layout with Tailwind.
+	•	Pages: home, brands, juice detail, submit review.
+	•	Auth UI (sign up, login).
+	•	Review submission form.
+	•	Scraping (catalog‑only) v0: Implement 2–3 adapters to ingest brand/juice/PG‑VG/nic metadata; manual merge tool for dupes.
+
+Phase 3: Testing & Launch Prep (Week 4)
+	•	Seed with sample brands/juices (CSV + scraped catalog).
+	•	Add 20–30 seed reviews.
+	•	Add rate limiting + basic abuse protection.
+	•	Manual QA.
+	•	Deploy to Vercel + Postgres host.
+	•	Design polish: apply tokens, spacing scale, empty‑states, and responsive checks.
+
+Phase 4: Public Beta (Month 2)
+	•	Recruit first 100 users (via Reddit/ECF outreach).
+	•	Monitor metrics: new reviews per week, active users.
+	•	Fix bugs, add moderation dashboard.
+	•	Scraping v1: Add 3–5 more retailers; add change‑detection & error alerts; start storing price & in‑stock fields (not yet surfaced).
+
+Phase 5: Phase 2 Features (Month 3+)
+	•	Price comparison module (UI tables with sort by total price); disclosure badge.
+	•	Reputation & badges.
+	•	Tag suggestion workflow.
+	•	Enhanced search (fuzzy, synonyms).
+	•	Analytics dashboard.
+	•	Scraping v2: Full vendor coverage (8–12); shipping estimation heuristics; nightly schedules.
+
+⸻
+
+7. Community & Growth Plan
+	•	Initial Seeding: preload brands & juices (CSV + scraper), add seed reviews.
+	•	Outreach: Post on Reddit (r/Vaping, r/electronic_cigarette) to invite testers.
+	•	Gamification: Badges for early adopters, leaderboards.
+	•	Moderation Policy: Clear rules (no vendor shilling, must be 21+).
+	•	Transparency: Display review counts, dates, and user reputations.
+
+⸻
+
+7A. UI/Design Strategy (High Priority)
+
+Principles
+	•	Clarity over flash; fast scanning; mobile‑first; accessible (WCAG AA).
+	•	Trust cues visible: avg rating + review count; timestamps; badges.
+
+Design System
+	•	Tailwind design tokens (spacing, typography, colors) + shadcn/ui components.
+	•	Icon set via lucide-react; responsive grid; motion via Framer Motion (subtle).
+
+Deliverables
+	•	Low‑fi wireframes (Home, Search, Juice detail, Submit review, Profile).
+	•	Hi‑fi UI kit (buttons, cards, badges, inputs, filters, tables, empty states, skeleton loaders).
+	•	Component inventory & usage guidelines.
+
+Process
+	•	Week 1: Low‑fi → feedback → hi‑fi kit.
+	•	Week 3–4: Implement kit; component‑driven development (Storybook optional).
+	•	Usability tests: 5‑user hallway tests on search → detail → review flow.
+
+If no dedicated designer
+	•	Start from a polished, permissive kit (e.g., shadcn presets + Tailwind UI patterns).
+	•	Use a single accent color; strict 8‑pt spacing; 2 font sizes for headings; avoid custom shadows.
+
+⸻
+
+8. Legal & Compliance
+	•	Age Gate: 21+ confirmation on first visit; store cookie for 30 days.
+	•	FTC: Disclose affiliate links when price comparison goes live.
+	•	TOS/Privacy: Cover UGC, moderation, PII, deletion policy.
+	•	DMCA: Set takedown process and designated agent.
+	•	FDA: Avoid health claims; disclaim informational only.
+
+⸻
+
+9. Risks & Mitigations
+	•	Low UGC → Seed content + early badges.
+	•	Shilling → Rate limits, reputation weighting, mod queue.
+	•	Legal → FTC/DMCA/TOS readiness.
+	•	Scraper breakage → Monitoring + manual fallback.
+	•	Poor UI adoption → Usability tests, polish with UI kit.
+
+⸻
+
+10. Budget (monthly)
+	•	Hosting (Vercel + Postgres): $60–$100
+	•	Logging/analytics: $20–$50
+	•	Domain/email: $10–$15
+	•	Misc (proxies for scraping, design kit): $30–$80
+Total: ~$120–$245/mo
+
+⸻
+
+11. Roadmap (6 Months)
+	•	Month 1–2: MVP live, reach 500 reviews & 2k MAU.
+	•	Month 3–4: Price comparison beta, improved search, reviewer badges.
+	•	Month 5–6: Collections, PWA polish, public API, advanced anti‑abuse.
+
+⸻
+
+12. Acceptance Criteria
+	•	Users can sign up, verify email, browse/search, write/edit/delete reviews, vote helpful, report.
+	•	Admins can manage brands/juices, act on reports, recompute rollups.
+	•	Rankings use Wilson score, update within 1 min.
+	•	UI meets WCAG AA and Core Web Vitals.
+	•	Legal/policy pages live and linked.

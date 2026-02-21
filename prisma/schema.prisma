@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  handle       String   @unique
+  passwordHash String
+  isModerator  Boolean  @default(false)
+  reputation   Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  reviews  Review[]
+  votes    ReviewVote[]
+  reports  ReviewReport[] @relation("ReportsByUser")
+
+  @@map("users")
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  country   String?
+  website   String?
+  createdAt DateTime @default(now())
+
+  juices Juice[]
+
+  @@map("brands")
+}
+
+model Juice {
+  id             String   @id @default(cuid())
+  brandId        String
+  name           String
+  description    String?
+  vgRatio        Int?     // e.g., 70 for 70/30
+  pgRatio        Int?
+  nicTypes       String[] @db.Text     // ["freebase","salt"]
+  nicStrengths   Int[]                 // [0,3,6,12]
+  flavorSummary  String?
+  createdAt      DateTime @default(now())
+
+  brand Brand   @relation(fields: [brandId], references: [id])
+  tags  JuiceFlavorTag[]
+  reviews Review[]
+  stats   JuiceStats?
+  priceListings PriceListing[]
+
+  @@unique([brandId, name])
+  @@index([brandId])
+  @@index([name])
+  @@map("juices")
+}
+
+model FlavorTag {
+  id    String  @id @default(cuid())
+  name  String  @unique
+  juices JuiceFlavorTag[]
+
+  @@map("flavor_tags")
+}
+
+model JuiceFlavorTag {
+  juiceId     String
+  flavorTagId String
+
+  juice   Juice     @relation(fields: [juiceId], references: [id])
+  tag     FlavorTag @relation(fields: [flavorTagId], references: [id])
+
+  @@id([juiceId, flavorTagId])
+  @@index([flavorTagId])
+  @@map("juice_flavor_tags")
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  userId        String
+  juiceId       String
+  rating        Int
+  title         String?
+  body          String
+  purchaseVerified Boolean @default(false)
+  deviceUsed    String?
+  nicStrength   Int?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id])
+  juice Juice @relation(fields: [juiceId], references: [id])
+  votes ReviewVote[]
+  reports ReviewReport[]
+
+  @@unique([userId, juiceId]) // one review per user per juice
+  @@index([juiceId])
+  @@index([userId])
+  @@map("reviews")
+}
+
+model ReviewVote {
+  reviewId  String
+  userId    String
+  isHelpful Boolean
+  createdAt DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id])
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@id([reviewId, userId])
+  @@index([userId])
+  @@map("review_votes")
+}
+
+model ReviewReport {
+  id             String   @id @default(cuid())
+  reviewId       String
+  reporterUserId String
+  reason         String
+  status         ReportStatus @default(open)
+  createdAt      DateTime @default(now())
+
+  review  Review @relation(fields: [reviewId], references: [id])
+  reporter User  @relation("ReportsByUser", fields: [reporterUserId], references: [id])
+
+  @@index([reviewId])
+  @@index([reporterUserId])
+  @@map("review_reports")
+}
+
+enum ReportStatus {
+  open
+  dismissed
+  actioned
+}
+
+model JuiceStats {
+  juiceId      String  @id
+  reviewCount  Int     @default(0)
+  avgRating    Float   @default(0)
+  wilsonScore  Float   @default(0)
+  lastReviewAt DateTime?
+
+  juice Juice @relation(fields: [juiceId], references: [id])
+
+  @@map("juice_stats")
+}
+
+// Phase 2 models for price comparison
+model Vendor {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  website   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  priceListings PriceListing[]
+
+  @@map("vendors")
+}
+
+model PriceListing {
+  id          String   @id @default(cuid())
+  vendorId    String
+  juiceId     String
+  price       Float
+  inStock     Boolean  @default(true)
+  lastSeen    DateTime @default(now())
+  url         String?
+
+  vendor Vendor @relation(fields: [vendorId], references: [id])
+  juice  Juice  @relation(fields: [juiceId], references: [id])
+
+  @@unique([vendorId, juiceId])
+  @@index([juiceId])
+  @@index([vendorId])
+  @@map("price_listings")
+}
